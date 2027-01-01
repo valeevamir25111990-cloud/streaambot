@@ -5,7 +5,7 @@ import requests
 
 TOKEN = "9220352217:AAGjoyb5lmT8iPTjF5exgZbKCUFawdWGb_U"
 API = f"https://api.telegram.org/bot{TOKEN}"
-BASE_URL = os.environ.get("RENDER_EXTERNAL_URL", "https://stream-search-bot.onrender.com")
+BASE_URL = os.environ.get("RENDER_EXTERNAL_URL", "https://streaambot.onrender.com")
 
 MENU = {
     "keyboard": [[{"text": "🔍 Поиск"}]],
