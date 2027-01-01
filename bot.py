@@ -16,7 +16,11 @@ MENU = {
 
 def get_updates(offset=None):
     try:
-        r = requests.get(f"{API}/getUpdates", params={"timeout": 25, "offset": offset}, timeout=35)
+        r = requests.get(
+            f"{API}/getUpdates",
+            params={"timeout": 25, "offset": offset},
+            timeout=35,
+        )
         r.raise_for_status()
         return r.json().get("result", [])
     except Exception as e:
@@ -27,8 +31,12 @@ def get_updates(offset=None):
 
 def send(chat_id, text, reply_markup=None):
     try:
-        payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
-                   "disable_web_page_preview": True}
+        payload = {
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
         if reply_markup:
             payload["reply_markup"] = reply_markup
         requests.post(f"{API}/sendMessage", json=payload, timeout=20)
@@ -37,14 +45,17 @@ def send(chat_id, text, reply_markup=None):
 
 
 def search_vk(query):
-    """VK Video — публичный поиск по HTML."""
     results = []
     try:
         r = requests.get(
             "https://vk.com/video",
             params={"q": query, "section": "search"},
             timeout=25,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0"},
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36 (KHTML, like Gecko) "
+                              "Chrome/122.0.0.0 Safari/537.36"
+            },
         )
         ids = re.findall(r'video(-?\d+_\d+)', r.text)
         seen = set()
@@ -73,7 +84,8 @@ def search_rutube(query):
             timeout=20,
             headers={"User-Agent": "Mozilla/5.0"},
         )
-        for v in r.json().get("results", [])[:6]:
+        j = r.json()
+        for v in j.get("results", [])[:6]:
             vid = v.get("id")
             if not vid:
                 continue
@@ -88,35 +100,35 @@ def search_rutube(query):
     return results
 
 
-def search_1337x(query):
-    """Поиск торрентов через apibay (YTS/Torrent API) — отдаём magnet."""
+def search_yts(query):
     results = []
     try:
         r = requests.get(
-            "https://apibay.org/q.php",
-            params={"q": query, "cat": "200"},
+            "https://yts.mx/api/v2/list_movies.json",
+            params={"query_term": query, "limit": 6},
             timeout=20,
             headers={"User-Agent": "Mozilla/5.0"},
         )
         j = r.json()
-        for t in (j or [])[:6]:
-            info_hash = t.get("info_hash")
-            if not info_hash or info_hash == "0000000000000000000000000000000000000000":
-                continue
-            name = t.get("name", "—")
-            magnet = (
-                f"magnet:?xt=urn:btih:{info_hash}"
-                f"&dn={quote(name)}"
-            )
-            results.append({
-                "title": name,
-                "url": f"https://webtor.io/#/show?magnet={quote(magnet)}",
-                "embed": None,
-                "source": "Torrent",
-                "magnet": magnet,
-            })
+        movies = (j.get("data") or {}).get("movies") or []
+        for m in movies[:6]:
+            title = m.get("title_long") or m.get("title") or "—"
+            torrents = m.get("torrents") or []
+            for t in torrents[:1]:
+                hash_ = t.get("hash")
+                if not hash_:
+                    continue
+                magnet = f"magnet:?xt=urn:btih:{hash_}&dn={quote(title)}"
+                results.append({
+                    "title": title,
+                    "url": f"https://webtor.io/#/show?magnet={quote(magnet)}",
+                    "embed": None,
+                    "source": "Torrent",
+                    "magnet": magnet,
+                })
+                break
     except Exception as e:
-        print("1337x error:", e, flush=True)
+        print("yts error:", e, flush=True)
     return results
 
 
@@ -133,7 +145,8 @@ def search_archive(query):
             },
             timeout=20,
         )
-        for d in r.json().get("response", {}).get("docs", []):
+        j = r.json()
+        for d in j.get("response", {}).get("docs", []):
             ident = d.get("identifier")
             if not ident:
                 continue
@@ -150,7 +163,7 @@ def search_archive(query):
 
 def search_all(query):
     out = []
-    for fn in (search_vk, search_rutube, search_1337x, search_archive):
+    for fn in (search_vk, search_rutube, search_yts, search_archive):
         try:
             out += fn(query)
         except Exception as e:
