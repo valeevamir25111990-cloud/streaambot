@@ -36,16 +36,44 @@ def send(chat_id, text, reply_markup=None):
         print("send error:", e, flush=True)
 
 
+def search_vk(query):
+    """VK Video — публичный поиск по HTML."""
+    results = []
+    try:
+        r = requests.get(
+            "https://vk.com/video",
+            params={"q": query, "section": "search"},
+            timeout=25,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0"},
+        )
+        ids = re.findall(r'video(-?\d+_\d+)', r.text)
+        seen = set()
+        for vid in ids[:10]:
+            if vid in seen:
+                continue
+            seen.add(vid)
+            oid, vid_id = vid.split("_")
+            results.append({
+                "title": query,
+                "url": f"https://vk.com/video{vid}",
+                "embed": f"https://vk.com/video_ext.php?oid={oid}&id={vid_id}&hd=2",
+                "source": "VK Video",
+            })
+    except Exception as e:
+        print("vk error:", e, flush=True)
+    return results
+
+
 def search_rutube(query):
     results = []
     try:
         r = requests.get(
             "https://rutube.ru/api/search/video/",
-            params={"query": query, "limit": 8},
+            params={"query": query, "limit": 6},
             timeout=20,
             headers={"User-Agent": "Mozilla/5.0"},
         )
-        for v in r.json().get("results", [])[:8]:
+        for v in r.json().get("results", [])[:6]:
             vid = v.get("id")
             if not vid:
                 continue
@@ -57,6 +85,38 @@ def search_rutube(query):
             })
     except Exception as e:
         print("rutube error:", e, flush=True)
+    return results
+
+
+def search_1337x(query):
+    """Поиск торрентов через apibay (YTS/Torrent API) — отдаём magnet."""
+    results = []
+    try:
+        r = requests.get(
+            "https://apibay.org/q.php",
+            params={"q": query, "cat": "200"},
+            timeout=20,
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        j = r.json()
+        for t in (j or [])[:6]:
+            info_hash = t.get("info_hash")
+            if not info_hash or info_hash == "0000000000000000000000000000000000000000":
+                continue
+            name = t.get("name", "—")
+            magnet = (
+                f"magnet:?xt=urn:btih:{info_hash}"
+                f"&dn={quote(name)}"
+            )
+            results.append({
+                "title": name,
+                "url": f"https://webtor.io/#/show?magnet={quote(magnet)}",
+                "embed": None,
+                "source": "Torrent",
+                "magnet": magnet,
+            })
+    except Exception as e:
+        print("1337x error:", e, flush=True)
     return results
 
 
@@ -89,7 +149,15 @@ def search_archive(query):
 
 
 def search_all(query):
-    return (search_rutube(query) + search_archive(query))[:8]
+    out = []
+    for fn in (search_vk, search_rutube, search_1337x, search_archive):
+        try:
+            out += fn(query)
+        except Exception as e:
+            print("search fn error:", e, flush=True)
+        if len(out) >= 10:
+            break
+    return out[:10]
 
 
 def handle_search(chat_id, query):
@@ -100,19 +168,30 @@ def handle_search(chat_id, query):
         return
 
     first = results[0]
-    player_url = (
-        f"{BASE_URL}/watch?url={quote(first['embed'], safe='')}"
-        f"&source={quote(first['url'], safe='')}"
-        f"&title={quote(first['title'], safe='')}"
-    )
+    if first.get("embed"):
+        player_url = (
+            f"{BASE_URL}/watch?url={quote(first['embed'], safe='')}"
+            f"&source={quote(first['url'], safe='')}"
+            f"&title={quote(first['title'], safe='')}"
+        )
+    else:
+        player_url = first["url"]
 
     keyboard = [[{"text": "▶️ Смотреть потоком", "url": player_url}]]
-    for r in results[:5]:
-        keyboard.append([{"text": f"↗ {r['source']}: {r['title'][:40]}", "url": r["url"]}])
+    for r in results[:6]:
+        if r.get("embed"):
+            p_url = (
+                f"{BASE_URL}/watch?url={quote(r['embed'], safe='')}"
+                f"&source={quote(r['url'], safe='')}"
+                f"&title={quote(r['title'], safe='')}"
+            )
+            keyboard.append([{"text": f"↗ {r['source']}: {r['title'][:40]}", "url": p_url}])
+        else:
+            keyboard.append([{"text": f"↗ {r['source']}: {r['title'][:40]}", "url": r["url"]}])
 
     lines = [f"🔍 <b>Нашёл по «{query}»</b>\n"]
-    for i, r in enumerate(results[:5], 1):
-        lines.append(f"{i}. <b>{r['title']}</b>\n<i>{r['source']}</i>")
+    for i, r in enumerate(results[:6], 1):
+        lines.append(f"{i}. <b>{r['title'][:70]}</b>\n<i>{r['source']}</i>")
     lines.append("\n<i>Нажми «Смотреть потоком» — откроется плеер.</i>")
 
     send(chat_id, "\n".join(lines), reply_markup={"inline_keyboard": keyboard})
