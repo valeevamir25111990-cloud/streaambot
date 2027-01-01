@@ -101,34 +101,32 @@ def search_rutube(query):
 
 
 def search_yts(query):
+    """EZTV — сериалы, magnet."""
     results = []
     try:
         r = requests.get(
-            "https://yts.mx/api/v2/list_movies.json",
-            params={"query_term": query, "limit": 6},
+            "https://eztv.re/api/get-torrents",
+            params={"limit": 10, "q": query},
             timeout=20,
             headers={"User-Agent": "Mozilla/5.0"},
         )
         j = r.json()
-        movies = (j.get("data") or {}).get("movies") or []
-        for m in movies[:6]:
-            title = m.get("title_long") or m.get("title") or "—"
-            torrents = m.get("torrents") or []
-            for t in torrents[:1]:
-                hash_ = t.get("hash")
-                if not hash_:
-                    continue
-                magnet = f"magnet:?xt=urn:btih:{hash_}&dn={quote(title)}"
-                results.append({
-                    "title": title,
-                    "url": f"https://webtor.io/#/show?magnet={quote(magnet)}",
-                    "embed": None,
-                    "source": "Torrent",
-                    "magnet": magnet,
-                })
-                break
+        torrents = j.get("torrents") or []
+        print("eztv count:", len(torrents), flush=True)
+        for t in torrents[:6]:
+            magnet = t.get("magnet_url")
+            if not magnet:
+                continue
+            title = t.get("title") or f"EZTV #{t.get('id','')}"
+            results.append({
+                "title": title,
+                "url": f"https://webtor.io/#/show?magnet={quote(magnet)}",
+                "embed": None,
+                "source": "Torrent",
+                "magnet": magnet,
+            })
     except Exception as e:
-        print("yts error:", e, flush=True)
+        print("eztv error:", e, flush=True)
     return results
 
 
@@ -165,7 +163,9 @@ def search_all(query):
     out = []
     for fn in (search_vk, search_rutube, search_yts, search_archive):
         try:
-            out += fn(query)
+            part = fn(query)
+            print(f"{fn.__name__}: {len(part)}", flush=True)
+            out += part
         except Exception as e:
             print("search fn error:", e, flush=True)
         if len(out) >= 10:
